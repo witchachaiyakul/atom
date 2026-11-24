@@ -517,6 +517,12 @@ function toggleTipType() {
 // ============================================================================
 // ☁️ 5. อัปโหลดบิล Cash Out เข้า Firebase Storage และส่งคิว OCR
 // ============================================================================
+// 🔗 วาง URL ของ Google Apps Script Web App ที่ Deploy แล้วตรงนี้
+const GAS_OCR_QUEUE_URL = "https://script.google.com/macros/s/AKfycbz7zkB1XBtNqIr8notJf2PJBXRPaOXQKGRNVATA10KYgszGINbZ1gm3_XzgCkfrjsVZ/exec";
+
+// ============================================================================
+// ☁️ 5. อัปโหลดบิล Cash Out เข้า Firebase Storage และส่งคิว OCR เข้า Google Sheets
+// ============================================================================
 async function startBulkUpload() {
   const fileInput = document.getElementById('cashoutFiles');
   const files = fileInput.files;
@@ -586,10 +592,28 @@ async function startBulkUpload() {
       }
     }
 
-    progressBar.style.width = "95%";
-    statusText.innerText = `📝 กำลังนำรายชื่อไฟล์ขึ้นคิวตรวจ OCR ในระบบ...`;
+    progressBar.style.width = "90%";
+    statusText.innerText = `📝 กำลังนำรายชื่อไฟล์ขึ้นคิวตรวจ OCR ใน Google Sheets...`;
 
-    // บันทึกรายการไฟล์ลงคิว OCR บน Firestore (collection 'ocr_queue')
+    const gasResponse = await fetch(GAS_OCR_QUEUE_URL, {
+      method: "POST",
+      redirect: "follow",
+      headers: {
+        "Content-Type": "text/plain;charset=utf-8"
+      },
+      body: JSON.stringify({
+        uploadedFiles: uploadedFiles,
+        shopName: formattedShop,
+        dateVal: dateVal
+      })
+    });
+
+    const gasResult = await gasResponse.json();
+    if (gasResult.status !== "ok" || String(gasResult.result).startsWith("error")) {
+      throw new Error(gasResult.message || gasResult.result || "ส่งคิวเข้า Google Sheets ไม่สำเร็จ");
+    }
+
+    // 2. บันทึกสำรองลง Firestore (ocr_queue) และ Audit Log
     const queueCol = collection(db, "ocr_queue");
     for (const fileObj of uploadedFiles) {
       await addDoc(queueCol, {
@@ -607,14 +631,14 @@ async function startBulkUpload() {
 
     await insertAuditLog(
       "UPLOAD_CASHOUT_FILES",
-      `อัปโหลดบิล Cash Out ร้าน: ${formattedShop} วันที่: ${dateVal} จำนวน ${successCount} ไฟล์`,
+      `อัปโหลดบิล Cash Out ร้าน: ${formattedShop} วันที่: ${dateVal} จำนวน ${successCount} ไฟล์ (ส่งคิว Google Sheets แล้ว)`,
       window.currentUser
     );
 
     progressBar.style.width = "100%";
     progressBar.classList.replace('bg-primary', 'bg-success');
     progressBar.classList.remove('progress-bar-animated');
-    statusText.innerHTML = `<span class="text-success fw-bold">สำเร็จ! อัปโหลดเข้า Firebase และขึ้นคิวตรวจ OCR ครบทั้ง ${successCount} ไฟล์เรียบร้อยแล้ว</span>`;
+    statusText.innerHTML = `<span class="text-success fw-bold">สำเร็จ! อัปโหลดเข้า Firebase และขึ้นคิวตรวจ OCR ใน Google Sheets ครบทั้ง ${successCount} ไฟล์เรียบร้อยแล้ว</span>`;
     fileInput.value = "";
     btn.disabled = false;
 
