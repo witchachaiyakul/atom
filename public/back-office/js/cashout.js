@@ -46,13 +46,16 @@ const supplierCategoryMap = {
   "CHAI SHOP": "ค่าเครื่องดื่ม",
   "เรือขนส่งสินค้า โชคปรีชา (ช่างโก้)": "ค่าขนส่ง",
   "แฮปปี้": "ค่าขนส่ง",
-  "บริษัท ป้าสาวพีพี จำกัด": "ค่าเครื่องดื่ม",
+  "บริษัท ป้าสาวพีพี จำกัด": "ค่าวัตถุดิบ",
   "แสงตะวันซีฟู๊ด": "ค่าวัตถุดิบ",
-  "แสงตะวันซีฟู้ด": "ค่าวัตถุดิบ"
+  "แสงตะวันซีฟู้ด": "ค่าวัตถุดิบ",
+  "ช.โก้วัสดุ": "ค่าของงานช่าง",
+  "เรือบรรทุกสินค้า อันดามันสมูท(ยูนิตี้)": "ค่าขนส่ง"
 };
 
 // 📌 รายการประเภทค่าใช้จ่ายหลักของระบบทั้งหมด สำหรับวนลูปสร้าง Dropdown
 const cashoutCategories = [
+  "ไม่มี",
   "ค่าวัตถุดิบ",
   "ค่าขนส่ง",
   "ค่าน้ำประปา",
@@ -182,6 +185,14 @@ async function loadMasterCategoriesAndSuppliers() {
     console.warn("⚠️ โหลดรายชื่อ Supplier เพิ่มเติมจาก Firestore ไม่สำเร็จ (ใช้ค่ามาตรฐานในระบบแทน):", err);
   }
 
+  // สร้างตัวเลือกประเภทค่าใช้จ่ายใน Modal ป๊อปอัป จาก cashoutCategories โดยตรง
+  const popupCatSelect = document.getElementById("popupBillCategorySelect");
+  if (popupCatSelect) {
+    popupCatSelect.innerHTML = `<option value="">-- เลือกประเภทค่าใช้จ่าย --</option>` +
+      cashoutCategories.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+  }
+
+  // เติมรายชื่อ Supplier ลง Datalist
   const sortedSuppliers = Array.from(supplierSet).sort((a, b) => a.localeCompare(b, 'th'));
   const supDl = document.getElementById("supplierCategoryOptions");
   if (supDl) {
@@ -695,6 +706,12 @@ function openBillEditModal(index) {
     }
   }
 
+  const catSelect = document.getElementById('popupBillCategorySelect');
+if (catSelect) {
+  const currentCat = bill.category || supplierCategoryMap[bill.supplier] || "";
+  catSelect.value = currentCat;
+}
+
   const imgTarget = document.getElementById('popupBillImgTarget');
   const driveBox = document.getElementById('popupDrivePlaceholder');
   const driveLink = document.getElementById('popupDriveBtnLink');
@@ -790,11 +807,20 @@ function savePopupSupplierToCache() {
     const newSupplier = supplierInput.value.trim();
     const currentBill = currentDayBillsData[currentActiveBillIndex];
     const oldSupplier = currentBill.supplier;
-    
+
     currentBill.supplier = newSupplier;
     if (newSupplier !== oldSupplier && supplierCategoryMap[newSupplier]) {
       currentBill.category = supplierCategoryMap[newSupplier];
+      const catSelect = document.getElementById('popupBillCategorySelect');
+      if (catSelect) catSelect.value = currentBill.category;
     }
+  }
+}
+
+function savePopupCategoryToCache() {
+  const catSelect = document.getElementById('popupBillCategorySelect');
+  if (catSelect && currentActiveBillIndex !== null && currentDayBillsData[currentActiveBillIndex]) {
+    currentDayBillsData[currentActiveBillIndex].category = catSelect.value;
   }
 }
 
@@ -1096,3 +1122,4 @@ window.addPopupItemRow = addPopupItemRow;
 window.deletePopupItemRow = deletePopupItemRow;
 window.confirmBillEdits = confirmBillEdits;
 window.finalSaveToFirestore = finalSaveToFirestore;
+window.savePopupCategoryToCache = savePopupCategoryToCache;

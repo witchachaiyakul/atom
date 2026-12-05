@@ -230,8 +230,9 @@ async function checkCashoutAuditData(filterObj = {}) {
   await Promise.all(billFetchTasks.map(fn => fn()));
 
   // 5. ประมวลผลและจัดหมวดหมู่การตรวจสอบ (Audit Logic)
+// 5. ประมวลผลและจัดหมวดหมู่การตรวจสอบ (Audit Logic)
   const auditResults = [];
-  const summary = { match: 0, mismatch: 0, pending: 0, noData: 0 };
+  const summary = { match: 0, mismatch: 0, pending: 0, pendingScan: 0, noData: 0 };
 
   shopsToFetch.forEach(shop => {
     dateKeys.forEach(dateKey => {
@@ -253,6 +254,10 @@ async function checkCashoutAuditData(filterObj = {}) {
         auditStatus = "PENDING_INPUT";
         statusText = "ยังไม่คีย์ในระบบ";
         summary.pending++;
+      } else if (billTotal === 0 && enteredCashOut > 0) {
+        auditStatus = "PENDING_SCAN";
+        statusText = "ยังไม่สแกนบิล";
+        summary.pendingScan++;
       } else if (diff > 0.01) {
         auditStatus = "MISMATCH";
         statusText = "ยอดไม่ตรงกัน";
@@ -307,10 +312,12 @@ function renderAuditSummary(summary) {
 
   const elMismatch = document.getElementById('sumMismatch');
   const elPending = document.getElementById('sumPending');
+  const elPendingScan = document.getElementById('sumPendingScan');
   const elMatch = document.getElementById('sumMatch');
 
   if (elMismatch) elMismatch.innerText = (summary.mismatch || 0).toLocaleString();
   if (elPending) elPending.innerText = (summary.pending || 0).toLocaleString();
+  if (elPendingScan) elPendingScan.innerText = (summary.pendingScan || 0).toLocaleString();
   if (elMatch) elMatch.innerText = (summary.match || 0).toLocaleString();
 }
 
@@ -331,11 +338,13 @@ function renderAuditTable(items) {
 
   let html = '';
   items.forEach(item => {
-    let rowClass = '';
+  let rowClass = '';
     if (item.auditStatus === 'MISMATCH') {
       rowClass = 'table-danger';
     } else if (item.auditStatus === 'PENDING_INPUT') {
       rowClass = 'table-warning';
+    } else if (item.auditStatus === 'PENDING_SCAN') {
+      rowClass = 'table-info';
     }
 
     const billAmountStr = item.billTotalAmount > 0 

@@ -133,7 +133,7 @@
             <div class="col-md-4 d-flex flex-column bg-white p-3 border rounded shadow-sm">
               <div class="alert alert-secondary py-2 mb-2 small fw-bold" id="popupBillMetaDisplay"></div>
               
-              <!-- ช่องแก้ไข Supplier ขนาบข้างกับช่องแก้ไขร้าน -->
+<!-- ช่องแก้ไข Supplier ขนาบข้างกับช่องแก้ไขร้าน -->
               <div class="p-2 mb-2 bg-light border rounded shadow-xs">
                 <div class="row g-2">
                   <!-- 1. ช่องแก้ไข Supplier -->
@@ -159,6 +159,17 @@
                         <i class="bi bi-shop text-info"></i> ร้าน:
                       </label>
                       <select id="popupBillShopSelect" class="form-select form-select-sm border-info-subtle fw-bold text-dark bg-white" onchange="savePopupShopToCache()">
+                      </select>
+                    </div>
+                  </div>
+
+                  <!-- 3. ช่องแก้ไขประเภทค่าใช้จ่าย (เพิ่มใหม่) -->
+                  <div class="col-12 mt-2 pt-2 border-top">
+                    <div class="d-flex align-items-center gap-2">
+                      <label for="popupBillCategorySelect" class="small fw-bold text-secondary m-0 text-nowrap">
+                        <i class="bi bi-tag-fill text-warning"></i> ประเภทค่าใช้จ่าย:
+                      </label>
+                      <select id="popupBillCategorySelect" class="form-select form-select-sm border-warning-subtle fw-bold text-dark bg-white" onchange="savePopupCategoryToCache()">
                       </select>
                     </div>
                   </div>
@@ -220,6 +231,6 @@
   </div>
 
   <!-- JS เฉพาะหน้า Cash Out -->
-  <script type="module" src="js/cashout.js"></script>
+  <script type="module" src="js/cashout.js?v=20261205.1"></script>
 </body>
 </html>
