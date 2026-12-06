@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>สรุปผลประกอบการ (Income vs OCR) - Atom Group Phi Phi</title>
+  <title>สรุปผลประกอบการ (Income vs Expense) - Atom Group Phi Phi</title>
 
   <!-- Bootstrap & Icons -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -58,7 +58,7 @@
 
     <div class="card shadow-sm border-0">
       <div class="card-header bg-dark text-white p-3">
-        <h4 class="mb-0 fw-bold fs-5"><i class="bi bi-graph-up-arrow me-2 text-warning"></i>สรุปผลประกอบการ (Income vs OCR)</h4>
+        <h4 class="mb-0 fw-bold fs-5"><i class="bi bi-graph-up-arrow me-2 text-warning"></i>สรุปผลประกอบการ (Income vs Cash Out & ตั้งเบิก)</h4>
       </div>
       
       <div class="card-body p-4">
@@ -90,25 +90,36 @@
           </div>
         </div>
 
-        <!-- การ์ดสรุปผลประกอบการ 3 ช่อง -->
+        <!-- การ์ดสรุปผลประกอบการ 4 ช่อง -->
         <div class="row g-3 justify-content-center mb-4">
-          <div class="col-md-4">
+          <!-- 1. รายได้รวม -->
+          <div class="col-12 col-sm-6 col-lg-3">
             <div class="p-3 border rounded bg-primary text-white shadow-sm text-center h-100 d-flex flex-column justify-content-center">
-              <small class="text-uppercase fw-bold opacity-75">รายได้รวม (AA)</small>
-              <h2 class="fw-bold mb-0" id="finTotalIncomeDisplay">0.00</h2>
+              <small class="text-uppercase fw-bold opacity-75">1. รายได้รวม</small>
+              <h3 class="fw-bold mb-0 mt-1" id="finTotalIncomeDisplay">0.00</h3>
             </div>
           </div>
-          <div class="col-md-4">
+          <!-- 2. รายจ่าย cash out -->
+          <div class="col-12 col-sm-6 col-lg-3">
             <div class="p-3 border rounded bg-danger text-white shadow-sm text-center h-100 d-flex flex-column justify-content-center">
-              <small class="text-uppercase fw-bold opacity-75">รายจ่ายรวม (OCR)</small>
-              <h2 class="fw-bold mb-0" id="finTotalOCRDisplay">0.00</h2>
-              <div class="small mt-1 fw-bold" id="finExpensePercentDisplay">0%</div> 
+              <small class="text-uppercase fw-bold opacity-75">2. รายจ่าย Cash Out</small>
+              <h3 class="fw-bold mb-0 mt-1" id="finTotalCashOutDisplay">0.00</h3>
+              <div class="small mt-1 fw-bold" id="finCashOutPercentDisplay">0%</div> 
             </div>
           </div>
-          <div class="col-md-4">
+          <!-- 3. รายจ่ายตั้งเบิก -->
+          <div class="col-12 col-sm-6 col-lg-3">
+            <div class="p-3 border rounded bg-warning text-dark shadow-sm text-center h-100 d-flex flex-column justify-content-center">
+              <small class="text-uppercase fw-bold opacity-75">3. รายจ่ายตั้งเบิก</small>
+              <h3 class="fw-bold mb-0 mt-1" id="finTotalReimburseDisplay">0.00</h3>
+              <div class="small mt-1 fw-bold" id="finReimbursePercentDisplay">0%</div> 
+            </div>
+          </div>
+          <!-- 4. กำไรเบื้องต้น -->
+          <div class="col-12 col-sm-6 col-lg-3">
             <div class="p-3 border rounded bg-success text-white shadow-sm text-center h-100 d-flex flex-column justify-content-center">
-              <small class="text-uppercase fw-bold opacity-75">กำไรเบื้องต้น</small>
-              <h2 class="fw-bold mb-0" id="finNetProfitDisplay">0.00</h2>
+              <small class="text-uppercase fw-bold opacity-75">4. กำไรเบื้องต้น</small>
+              <h3 class="fw-bold mb-0 mt-1" id="finNetProfitDisplay">0.00</h3>
               <div class="small mt-1 fw-bold" id="finProfitPercentDisplay">0%</div>
             </div>
           </div>
@@ -121,13 +132,15 @@
               <tr>
                 <th>วันที่</th>
                 <th>ร้านค้า</th>
-                <th class="text-end text-primary">รายได้</th>
-                <th class="text-end text-danger">รายจ่าย (OCR)</th>
+                <th class="text-end text-primary">รายได้รวม</th>
+                <th class="text-end text-danger">รายจ่าย Cash Out</th>
+                <th class="text-end text-warning-emphasis">รายจ่ายตั้งเบิก</th>
+                <th class="text-end text-success">กำไรเบื้องต้น</th>
               </tr>
             </thead>
             <tbody id="finSummaryTableBody">
               <tr>
-                <td colspan="4" class="text-center text-muted py-5">
+                <td colspan="6" class="text-center text-muted py-5">
                   <div class="spinner-border text-success spinner-border-sm me-2"></div>กำลังโหลดข้อมูล...
                 </td>
               </tr>
@@ -139,6 +152,6 @@
   </div>
 
   <!-- JS เฉพาะหน้าสรุปผลประกอบการ -->
-  <script type="module" src="js/fin-report.js"></script>
+  <script type="module" src="js/fin-report.js?v=20261206.2"></script>
 </body>
 </html>
