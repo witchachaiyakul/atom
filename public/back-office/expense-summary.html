@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>สรุปรายจ่าย - Atom Group Phi Phi</title>
+
+  <!-- Bootstrap & Icons -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+  
+  <!-- Custom CSS -->
+  <link rel="stylesheet" href="../css/back-office.css">
+
+  <script src="https://code.jquery.com/jquery-3.5.1.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+</head>
+<body>
+
+  <!-- Navbar ส่วนหัวแสดงข้อมูลผู้ใช้งาน -->
+  <nav class="navbar navbar-dark bg-dark px-3 shadow-sm mb-4 no-print">
+    <div class="container-fluid">
+      <div class="d-flex align-items-center gap-2">
+        <button type="button" onclick="location.href='index.html'" class="btn btn-outline-warning btn-sm">
+          <i class="bi bi-arrow-left"></i> หน้าหลัก
+        </button>
+        <span class="navbar-brand mb-0 h1 fs-6 ms-2">
+          <i class="bi bi-file-earmark-bar-graph me-1 text-warning"></i>ระบบหลังบ้าน Atom Group Phi Phi
+        </span>
+      </div>
+      
+      <div class="d-none align-items-center text-white gap-3" id="userHeaderProfile">
+        <div class="d-flex align-items-center">
+          <img id="headerUserImg" src="https://cdn-icons-png.flaticon.com/512/149/149071.png" alt="Profile" 
+               class="rounded-circle me-2" style="width: 38px; height: 38px; object-fit: cover; border: 2px solid #deff9a;">
+          <div class="lh-sm">
+            <div class="fw-bold small" id="headerUserName">Loading...</div>
+            <small class="text-white-50" style="font-size: 11px;">
+              สิทธิ์: <span id="headerUserRole" class="text-warning text-uppercase">-</span>
+            </small>
+          </div>
+        </div>
+        <button id="btnLogout" class="btn btn-outline-light btn-sm" title="ออกจากระบบ">
+          <i class="bi bi-box-arrow-right"></i> ออก
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- พื้นที่หลักหน้าสรุปรายจ่าย -->
+  <div id="expenseSummarySection" class="form-container container py-2 pb-5">
+    <div class="d-flex justify-content-between align-items-center mb-3 no-print">
+      <button type="button" class="btn btn-outline-secondary btn-sm" onclick="location.href='index.html'">
+        <i class="bi bi-arrow-left"></i> กลับหน้าหลัก
+      </button>
+    </div>
+
+    <div class="card shadow-sm border-0">
+      <div class="card-header bg-dark text-white p-3">
+        <h4 class="mb-0 fw-bold fs-5">
+          <i class="bi bi-file-earmark-bar-graph me-2 text-warning"></i>สรุปรายจ่ายแยกตามประเภทค่าใช้จ่าย
+        </h4>
+      </div>
+      
+      <div class="card-body p-4">
+        <!-- แถบตัวกรอง เดือน และ พ.ศ. -->
+        <div class="row g-3 mb-4 no-print bg-light p-3 rounded border">
+          <div class="col-md-4">
+            <label for="filterExpenseMonth" class="form-label small fw-bold">เลือกเดือน</label>
+            <select id="filterExpenseMonth" class="form-select">
+              <option value="01">มกราคม (01)</option>
+              <option value="02">กุมภาพันธ์ (02)</option>
+              <option value="03">มีนาคม (03)</option>
+              <option value="04">เมษายน (04)</option>
+              <option value="05">พฤษภาคม (05)</option>
+              <option value="06">มิถุนายน (06)</option>
+              <option value="07">กรกฎาคม (07)</option>
+              <option value="08">สิงหาคม (08)</option>
+              <option value="09">กันยายน (09)</option>
+              <option value="10">ตุลาคม (10)</option>
+              <option value="11">พฤศจิกายน (11)</option>
+              <option value="12">ธันวาคม (12)</option>
+            </select>
+          </div>
+          
+          <div class="col-md-4">
+            <label for="filterExpenseYearBE" class="form-label small fw-bold">เลือกปี พ.ศ.</label>
+            <select id="filterExpenseYearBE" class="form-select"></select>
+          </div>
+
+          <div class="col-md-4 d-flex align-items-end">
+            <button type="button" id="btnSearchExpenseSummary" class="btn btn-primary w-100 fw-bold" onclick="searchExpenseSummary()">
+              <i class="bi bi-search me-1"></i> ค้นหา
+            </button>
+          </div>
+        </div>
+
+        <!-- หัวข้อแสดงช่วงเวลาที่กำลังดู -->
+        <div id="summaryPeriodBanner" class="alert alert-info py-2 px-3 mb-3 d-none d-flex justify-content-between align-items-center">
+          <span class="fw-bold" id="summaryPeriodText"></span>
+          <small class="text-muted"><i class="bi bi-hand-index-thumb"></i> คลิกที่แถวรายการเพื่อดูบิลย่อย</small>
+        </div>
+
+        <!-- ตารางสรุปรายจ่ายแยกตามประเภท (list) + หนี้สิน -->
+        <div class="table-responsive">
+          <table class="table table-hover align-middle border mb-0">
+            <thead class="table-dark">
+              <tr>
+                <th style="width: 70px;" class="text-center">ลำดับ</th>
+                <th>ประเภทค่าใช้จ่าย (List)</th>
+                <th class="text-center" style="width: 140px;">จำนวนบิล</th>
+                <th class="text-end" style="width: 200px;">ผลรวม (net_amount)</th>
+              </tr>
+            </thead>
+            <tbody id="expenseSummaryTableBody">
+              <tr>
+                <td colspan="4" class="text-center text-muted py-5">
+                  <i class="bi bi-funnel fs-3 d-block mb-2 text-secondary"></i>
+                  กรุณาเลือก <strong>เดือน</strong> และ <strong>พ.ศ.</strong> แล้วกดปุ่ม <strong>ค้นหา</strong>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal แสดงรายการบิลย่อยเมื่อคลิกที่ประเภทค่าใช้จ่าย หรือ หนี้สิน -->
+  <div class="modal fade" id="expenseSubItemsModal" tabindex="-1" aria-labelledby="expenseSubItemsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+      <div class="modal-content border-0 shadow-lg">
+        <div class="modal-header bg-dark text-white">
+          <h5 class="modal-title fw-bold" id="expenseSubItemsModalLabel">
+            <i class="bi bi-list-ul me-2 text-warning"></i><span id="modalCategoryTitle">รายละเอียดรายการย่อย</span>
+          </h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body bg-light">
+          <div class="d-flex justify-content-between align-items-center bg-white p-3 rounded border mb-3 shadow-xs">
+            <div>
+              <span class="text-muted small">ช่วงเวลาที่กรอง:</span>
+              <strong id="modalPeriodSubTitle" class="ms-1 text-dark">-</strong>
+            </div>
+            <div class="text-end">
+              <span class="text-muted small me-2">ยอดรวมหมวดนี้:</span>
+              <span id="modalCategoryTotal" class="fs-5 fw-bold text-danger">0.00</span>
+              <span class="small fw-bold ms-1">บาท</span>
+            </div>
+          </div>
+
+          <div class="table-responsive bg-white border rounded shadow-xs">
+            <table class="table table-sm table-bordered table-hover align-middle mb-0">
+              <thead class="table-secondary small">
+                <tr>
+                  <th style="width: 110px;">วันที่เอกสาร</th>
+                  <th style="width: 120px;">เลขที่เอกสาร</th>
+                  <th style="width: 130px;">ร้านค้า</th>
+                  <th>คู่ค้า (Supplier)</th>
+                  <th style="width: 130px;">เลขที่บิล</th>
+                  <th class="text-center" style="width: 110px;">สถานะจ่าย</th>
+                  <th class="text-end" style="width: 130px;">ยอดสุทธิ (บาท)</th>
+                  <th class="text-center" style="width: 90px;">เอกสาร</th>
+                </tr>
+              </thead>
+              <tbody id="modalSubItemsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="modal-footer bg-white">
+          <button type="button" class="btn btn-secondary px-4" data-bs-dismiss="modal">ปิดหน้าต่าง</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- JS เฉพาะหน้าสรุปรายจ่าย -->
+  <script type="module" src="js/expense-summary.js?v=20261206.1"></script>
+</body>
+</html>
