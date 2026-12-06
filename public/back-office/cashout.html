@@ -93,7 +93,7 @@
     </div>
   </div>
 
-  <!-- Modal ตรวจสอบและแก้ไขรายการภายในบิล Cash Out -->
+<!-- Modal ตรวจสอบและแก้ไขรายการภายในบิล Cash Out -->
   <div class="modal fade" id="cashoutDetailModal" data-bs-backdrop="static" tabindex="-1" aria-labelledby="cashoutDetailModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-fullscreen modal-dialog-scrollable">
       <div class="modal-content border-0 shadow-lg">
@@ -106,8 +106,8 @@
         <div class="modal-body bg-light">
           <div class="row g-3 h-100">
             
-            <!-- ฝั่งซ้าย: แสดงรูปภาพ/เครื่องมือซูม -->
-            <div class="col-md-8 text-center d-flex flex-column bg-white p-3 border rounded shadow-sm" style="min-height: 450px;">
+            <!-- ฝั่งซ้าย: ปรับเป็น col-md-6 -->
+            <div class="col-md-6 text-center d-flex flex-column bg-white p-3 border rounded shadow-sm" style="min-height: 450px;">
               <div class="mb-2 btn-group btn-group-sm w-100" role="group">
                 <button type="button" class="btn btn-outline-dark" onclick="controlPopupImage('zoomIn')"><i class="bi bi-zoom-in"></i> ซูมเข้า</button>
                 <button type="button" class="btn btn-outline-dark" onclick="controlPopupImage('zoomOut')"><i class="bi bi-zoom-out"></i> ซูมออก</button>
@@ -129,11 +129,11 @@
               </div>
             </div> 
 
-            <!-- ฝั่งขวา: ตารางและช่องแก้ไขข้อมูลบิล -->
-            <div class="col-md-4 d-flex flex-column bg-white p-3 border rounded shadow-sm">
+            <!-- ฝั่งขวา: ขยายเป็น col-md-6 -->
+            <div class="col-md-6 d-flex flex-column bg-white p-3 border rounded shadow-sm">
               <div class="alert alert-secondary py-2 mb-2 small fw-bold" id="popupBillMetaDisplay"></div>
               
-<!-- ช่องแก้ไข Supplier ขนาบข้างกับช่องแก้ไขร้าน -->
+              <!-- ช่องแก้ไข Supplier, ร้าน และ ประเภทค่าใช้จ่าย -->
               <div class="p-2 mb-2 bg-light border rounded shadow-xs">
                 <div class="row g-2">
                   <!-- 1. ช่องแก้ไข Supplier -->
@@ -163,7 +163,7 @@
                     </div>
                   </div>
 
-                  <!-- 3. ช่องแก้ไขประเภทค่าใช้จ่าย (เพิ่มใหม่) -->
+                  <!-- 3. ช่องแก้ไขประเภทค่าใช้จ่าย -->
                   <div class="col-12 mt-2 pt-2 border-top">
                     <div class="d-flex align-items-center gap-2">
                       <label for="popupBillCategorySelect" class="small fw-bold text-secondary m-0 text-nowrap">
@@ -177,14 +177,14 @@
               </div>
               
               <!-- ตารางรายการสินค้า -->
-              <div class="table-responsive border rounded flex-grow-1 mb-2" style="max-height: 360px;"> 
+              <div class="table-responsive border rounded flex-grow-1 mb-2" style="max-height: 400px;"> 
                 <table class="table table-sm table-bordered table-hover mb-0">
                   <thead class="table-dark small sticky-top">
                     <tr>
                       <th>รายการ</th>
-                      <th class="text-end" style="width: 100px;">ราคา/หน่วย</th>
-                      <th class="text-center" style="width: 80px;">จำนวน</th>
-                      <th class="text-end" style="width: 110px;">รวม (บาท)</th>
+                      <th class="text-end" style="width: 110px;">ราคา/หน่วย</th>
+                      <th class="text-center" style="width: 85px;">จำนวน</th>
+                      <th class="text-end" style="width: 120px;">รวม (บาท)</th>
                       <th style="width: 40px;"></th>
                     </tr>
                   </thead>
@@ -193,9 +193,17 @@
                 </table>
               </div>
               
-              <button type="button" class="btn btn-sm btn-outline-primary fw-bold align-self-end" onclick="addPopupItemRow()">
-                <i class="bi bi-plus-circle"></i> เพิ่มรายการ
-              </button>
+              <!-- ปุ่มเพิ่มรายการ + แถบแสดงยอดรวมบิลแบบเรียลไทม์ -->
+              <div class="d-flex justify-content-between align-items-center bg-light p-2 border rounded mt-auto">
+                <button type="button" class="btn btn-sm btn-outline-primary fw-bold" onclick="addPopupItemRow()">
+                  <i class="bi bi-plus-circle"></i> เพิ่มรายการ
+                </button>
+                <div class="text-end">
+                  <span class="small fw-bold text-secondary me-2">ยอดรวมบิลนี้:</span>
+                  <span id="popupBillTotalDisplay" class="fs-5 fw-bold text-danger">0.00</span>
+                  <span class="small fw-bold text-dark ms-1">บาท</span>
+                </div>
+              </div>
             </div> 
           </div> 
         </div> 
@@ -231,6 +239,7 @@
   </div>
 
   <!-- JS เฉพาะหน้า Cash Out -->
-  <script type="module" src="js/cashout.js?v=20261205.1"></script>
+  <!-- JS เฉพาะหน้า Cash Out -->
+  <script type="module" src="js/cashout.js?v=20261206.1"></script>
 </body>
 </html>
