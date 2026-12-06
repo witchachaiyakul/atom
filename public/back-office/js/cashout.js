@@ -871,6 +871,7 @@ function renderPopupItemsRows() {
       </tr>
     `;
   });
+  updatePopupGrandTotal();
 }
 
 function recalcPopupRowTotal(inputEl) {
@@ -879,6 +880,25 @@ function recalcPopupRowTotal(inputEl) {
   const price = parseFloat(row.querySelector('.p-item-price').value) || 0;
   const qty = parseFloat(row.querySelector('.p-item-qty').value) || 0;
   row.querySelector('.p-item-total').value = (price * qty).toFixed(2);
+  updatePopupGrandTotal();
+}
+
+function updatePopupGrandTotal() {
+  const rows = document.querySelectorAll('.popup-item-row');
+  let grandTotal = 0;
+
+  rows.forEach(row => {
+    const rawVal = (row.querySelector('.p-item-total')?.value || "0").replace(/,/g, '');
+    grandTotal += parseFloat(rawVal) || 0;
+  });
+
+  const totalDisplayEl = document.getElementById('popupBillTotalDisplay');
+  if (totalDisplayEl) {
+    totalDisplayEl.textContent = grandTotal.toLocaleString('th-TH', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+  }
 }
 
 function addPopupItemRow() {
