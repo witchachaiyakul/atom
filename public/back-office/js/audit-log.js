@@ -6,8 +6,8 @@ import {
   query, 
   where, 
   orderBy, 
-  limit, 
-  documentId 
+  limit,
+  Timestamp 
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 window.currentUser = null;
@@ -78,26 +78,27 @@ async function loadUserDropdownOptions() {
   const selectEl = document.getElementById("searchUser");
   if (!selectEl) return;
 
-  const userMap = new Map(); // userId -> userName
+  const userNamesSet = new Set();
 
   try {
-    const usersSnap = await getDocs(collection(db, "users"));
-    usersSnap.forEach(docSnap => {
+    // ดึงรายชื่อบัญชี LINE (user_name) ที่มีประวัติการใช้งานจริงใน audit_logs
+    const q = query(collection(db, "audit_logs"), orderBy("timestamp", "desc"), limit(500));
+    const logsSnap = await getDocs(q);
+    logsSnap.forEach(docSnap => {
       const data = docSnap.data() || {};
-      const uid = (data.user_id || docSnap.id || "").toString().trim();
-      const uname = (data.name || data.user_name || data.display_name || uid).toString().trim();
-      if (uid) userMap.set(uid, uname);
+      const uname = (data.user_name || "").toString().trim();
+      if (uname) userNamesSet.add(uname);
     });
   } catch (err) {
-    console.warn("⚠️ โหลดรายชื่อจาก Collection users ไม่สำเร็จ:", err);
+    console.warn("⚠️ โหลดรายชื่อจาก audit_logs ไม่สำเร็จ:", err);
   }
 
-  // เรียงตามชื่อผู้ใช้งานภาษาไทย/อังกฤษ
-  const sortedUsers = Array.from(userMap.entries()).sort((a, b) => a[1].localeCompare(b[1], "th"));
+  // เรียงตามตัวอักษรภาษาไทย/อังกฤษ
+  const sortedNames = Array.from(userNamesSet).sort((a, b) => a.localeCompare(b, "th"));
 
   let optionsHtml = `<option value="">-- ผู้ใช้งานทั้งหมด --</option>`;
-  sortedUsers.forEach(([uid, uname]) => {
-    optionsHtml += `<option value="${escapeHtml(uid)}">${escapeHtml(uname)}</option>`;
+  sortedNames.forEach(uname => {
+    optionsHtml += `<option value="${escapeHtml(uname)}">${escapeHtml(uname)}</option>`;
   });
 
   selectEl.innerHTML = optionsHtml;
@@ -109,7 +110,7 @@ async function loadUserDropdownOptions() {
 async function searchAuditLogs() {
   if (isSearchingLogs) return;
 
-  const searchUser = document.getElementById('searchUser')?.value || "";
+  const searchUserName = document.getElementById('searchUser')?.value || "";
   const searchDate = document.getElementById('searchDate')?.value || "";
   const tbody = document.getElementById('auditLogTableBody');
   const btn = document.getElementById('btnSearchLogs');
@@ -131,9 +132,8 @@ async function searchAuditLogs() {
   }
 
   try {
-    const logs = await getAuditLogsDev(searchUser, searchDate);
+    const logs = await getAuditLogsDev(searchUserName, searchDate);
 
-    // เติมรายชื่อผู้ใช้งานที่พบใน Log เข้า Dropdown เผื่อกรณีมีบัญชีที่ไม่อยู่ใน Collection users
     syncDropdownWithLogs(logs);
 
     if (!logs || logs.length === 0) {
@@ -143,14 +143,15 @@ async function searchAuditLogs() {
 
     let html = '';
     logs.forEach(item => {
-      const formattedTime = formatThaiDateTime(item.timestamp);
+      const formattedThai = formatThaiDateTime(item.dateObj, item.rawTimestamp);
+      const bkkIsoLike = formatBangkokIsoString(item.dateObj);
       const badgeClass = getActionBadgeClass(item.action);
 
       html += `
         <tr>
-          <td class="fw-bold text-secondary small">
-            <div>${escapeHtml(formattedTime)}</div>
-            <div class="text-muted fw-normal" style="font-size: 11px;">${escapeHtml(item.timestamp)}</div>
+          <td class="fw-bold text-secondary small text-nowrap">
+            <div class="text-dark">${escapeHtml(formattedThai)} น.</div>
+            <div class="text-muted fw-normal" style="font-size: 11px;">${escapeHtml(bkkIsoLike)}</div>
           </td>
           <td>
             <span class="badge ${badgeClass} mb-1">${escapeHtml(item.action || 'ACTION')}</span>
@@ -176,19 +177,25 @@ async function searchAuditLogs() {
   }
 }
 
-async function getAuditLogsDev(searchUserId, searchDate) {
+async function getAuditLogsDev(searchUserName, searchDate) {
   try {
     const logsRef = collection(db, "audit_logs");
+    const cleanUserName = (searchUserName || "").trim().toLowerCase();
+    const cleanDate = (searchDate || "").trim();
     let q;
 
-    // หากเลือกรายชื่อผู้ใช้งาน ให้กรองด้วย where("user_id", "==", ...) เพื่อไม่ต้องใช้ Composite Index
-if (searchUserId && searchUserId.trim() !== "") {
+    if (cleanDate) {
+      // กรองช่วงวันที่ 00:00:00 - 23:59:59 (เวลาไทย) ใน Firestore โดยตรง
+      const startOfDay = new Date(`${cleanDate}T00:00:00+07:00`);
+      const endOfDay = new Date(`${cleanDate}T23:59:59.999+07:00`);
       q = query(
         logsRef,
-        where("user_id", "==", searchUserId.trim()),
-        limit(500)
+        where("timestamp", ">=", Timestamp.fromDate(startOfDay)),
+        where("timestamp", "<=", Timestamp.fromDate(endOfDay)),
+        orderBy("timestamp", "desc")
       );
     } else {
+      // กรณีไม่ระบุวันที่ ให้ดึง 500 รายการล่าสุดเสมอ แล้วค่อยกรองชื่อใน JS
       q = query(
         logsRef,
         orderBy("timestamp", "desc"),
@@ -197,37 +204,30 @@ if (searchUserId && searchUserId.trim() !== "") {
     }
 
     const snap = await getDocs(q);
-    const cleanDate = searchDate ? searchDate.trim() : "";
     const results = [];
 
     snap.forEach(docSnap => {
       const fields = docSnap.data() || {};
-      const userId = (fields.user_id || "").toString();
-      const userName = (fields.user_name || "").toString();
-      const timestamp = (fields.timestamp || "").toString();
-      const action = (fields.action || "").toString();
-      const details = (fields.details || "").toString();
+      const userName = (fields.user_name || "").toString().trim();
+      const dateObj = parseFirestoreDate(fields.timestamp);
+      const docDateStr = dateObj ? toBangkokDateStr(dateObj) : "";
 
-      // แปลง ISO Timestamp ให้เป็นวันที่เวลาไทย (GMT+7: YYYY-MM-DD)
-      let docDateStr = "";
-      if (timestamp) {
-        docDateStr = toBangkokDateStr(timestamp);
-      }
-
+      const matchUser = cleanUserName ? (userName.toLowerCase() === cleanUserName) : true;
       const matchDate = cleanDate ? (docDateStr === cleanDate) : true;
-      if (matchDate) {
+
+      if (matchUser && matchDate) {
         results.push({
-          timestamp,
-          action,
-          details,
+          dateObj,
+          rawTimestamp: fields.timestamp,
+          action: (fields.action || "").toString(),
+          details: (fields.details || "").toString(),
           user_name: userName,
-          user_id: userId
+          user_id: (fields.user_id || "").toString().trim()
         });
       }
     });
 
-    // เรียงลำดับจากเวลาล่าสุดไปเก่าสุด
-    return results.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+    return results.sort((a, b) => (b.dateObj?.getTime() || 0) - (a.dateObj?.getTime() || 0));
   } catch (e) {
     console.error("❌ Exception ใน getAuditLogsDev:", e);
     return [];
@@ -248,11 +248,12 @@ function syncDropdownWithLogs(logs) {
 
   const existingValues = new Set(Array.from(selectEl.options).map(o => o.value));
   logs.forEach(log => {
-    if (log.user_id && !existingValues.has(log.user_id)) {
-      existingValues.add(log.user_id);
+    const uname = (log.user_name || "").trim();
+    if (uname && !existingValues.has(uname)) {
+      existingValues.add(uname);
       const opt = document.createElement("option");
-      opt.value = log.user_id;
-      opt.textContent = log.user_name || log.user_id;
+      opt.value = uname;
+      opt.textContent = uname;
       selectEl.appendChild(opt);
     }
   });
@@ -261,46 +262,58 @@ function syncDropdownWithLogs(logs) {
 // ============================================================================
 // 🛠️ Helper Utilities
 // ============================================================================
-function toBangkokDateStr(isoStr) {
-  try {
-    const d = new Date(isoStr);
-    if (isNaN(d.getTime())) return isoStr.substring(0, 10);
-    // แปลงเป็น YYYY-MM-DD ตามเวลา Asia/Bangkok (GMT+7)
-    return new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Bangkok",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit"
-    }).format(d);
-  } catch (e) {
-    return isoStr.substring(0, 10);
+function parseFirestoreDate(rawTs) {
+  if (!rawTs) return null;
+  if (typeof rawTs.toDate === "function") return rawTs.toDate();
+  if (rawTs instanceof Date) return isNaN(rawTs.getTime()) ? null : rawTs;
+  if (typeof rawTs === "object" && typeof rawTs.seconds === "number") {
+    return new Date(rawTs.seconds * 1000);
   }
+  const d = new Date(rawTs);
+  return isNaN(d.getTime()) ? null : d;
 }
 
-function formatThaiDateTime(isoStr) {
-  if (!isoStr) return "-";
-  try {
-    const d = new Date(isoStr);
-    if (isNaN(d.getTime())) return isoStr;
-    return new Intl.DateTimeFormat("th-TH", {
-      timeZone: "Asia/Bangkok",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: false
-    }).format(d);
-  } catch (e) {
-    return isoStr;
-  }
+function toBangkokDateStr(dateObj) {
+  if (!dateObj) return "";
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Bangkok",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(dateObj);
+}
+
+function formatThaiDateTime(dateObj, fallbackRaw) {
+  if (!dateObj) return fallbackRaw ? String(fallbackRaw) : "-";
+  return new Intl.DateTimeFormat("th-TH", {
+    timeZone: "Asia/Bangkok",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false
+  }).format(dateObj);
+}
+
+function formatBangkokIsoString(dateObj) {
+  if (!dateObj) return "-";
+  const dStr = toBangkokDateStr(dateObj);
+  const tStr = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Bangkok",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false
+  }).format(dateObj);
+  return `${dStr} ${tStr} (+07:00)`;
 }
 
 function getActionBadgeClass(action) {
   const act = (action || "").toUpperCase();
   if (act.includes("DELETE") || act.includes("REMOVE")) return "bg-danger text-white";
-  if (act.includes("SAVE") || act.includes("VERIFY") || act.includes("CREATE")) return "bg-success text-white";
+  if (act.includes("SAVE") || act.includes("VERIFY") || act.includes("CREATE") || act.includes("UPLOAD")) return "bg-success text-white";
   if (act.includes("LOGIN") || act.includes("LOGOUT")) return "bg-secondary text-white";
   return "bg-info text-dark";
 }
