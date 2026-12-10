@@ -937,16 +937,86 @@ function savePopupRowsToCache() {
   currentDayBillsData[currentActiveBillIndex].billTotal = newBillTotal; 
 }
 
-function confirmBillEdits() {
+async function saveSingleBillToFirestore(bill) {
+  if (!activeDocId || !bill || !bill.billId) return;
+
+  const parts = activeDocId.split('/');
+  const shopName = parts[0];
+  const dateKey = parts[2];
+  const billTotal = parseFloat(bill.billTotal) || 0;
+
+  // 1. บันทึกเฉพาะบิลใบนี้ลง Firestore
+  const billRef = doc(db, "cashout", shopName, "days", dateKey, "bills", bill.billId);
+  await setDoc(billRef, {
+    supplier:     bill.supplier || "บิลเงินสด",
+    shop_bill:    bill.shopBill || shopName,
+    category:     bill.category || "",
+    bill_total:   billTotal,
+    total_amount: billTotal,
+    items:        bill.items || [],
+    updated_at:   new Date().toISOString()
+  }, { merge: true });
+
+  // 2. คำนวณผลรวม bill_total ของทุกบิลในวันนั้น แล้วอัปเดตยอดรวมระดับวัน
+  const grandTotalFromBills = (currentDayBillsData || []).reduce(
+    (sum, b) => sum + (parseFloat(b.billTotal) || 0),
+    0
+  );
+
+  const parentDayRef = doc(db, "cashout", shopName, "days", dateKey);
+  await setDoc(parentDayRef, {
+    bill_total:   grandTotalFromBills,
+    total_amount: grandTotalFromBills,
+    updated_at:   new Date().toISOString()
+  }, { merge: true });
+
+  // อัปเดตยอดใน allCashouts เพื่อให้ยอดรวมหน้าหลัก/หน้ารายการย่อยตรงกันทันที
+  const mainRec = (allCashouts || []).find(item => item.docId === activeDocId);
+  if (mainRec) {
+    mainRec.billTotalAmount = grandTotalFromBills;
+  }
+
+  // บันทึก Audit Log เฉพาะการแก้ไขบิลนี้
+  await insertAuditLog(
+    "EDIT_CASHOUT_BILL",
+    `แก้ไขบิล Cash Out (${activeDocId} / บิล: ${bill.billId}) Supplier: ${bill.supplier || "บิลเงินสด"} ยอด: ${billTotal.toLocaleString()} บาท`,
+    window.currentUser
+  );
+}
+
+async function confirmBillEdits() {
+  if (currentActiveBillIndex === null || !currentDayBillsData[currentActiveBillIndex]) return;
+
   savePopupRowsToCache();
   savePopupShopToCache();
   savePopupSupplierToCache();
+  savePopupCategoryToCache();
 
+  const targetBill = currentDayBillsData[currentActiveBillIndex];
   const modalElement = document.getElementById('cashoutDetailModal');
-  bootstrap.Modal.getInstance(modalElement)?.hide();
+  const confirmBtn = modalElement?.querySelector('.modal-footer .btn-danger');
+  const originalBtnHtml = confirmBtn ? confirmBtn.innerHTML : "";
 
-  renderIntermediateBillsList(activeDocId);
-  showToast("แก้ไขข้อมูลบิลและ Supplier เรียบร้อยแล้ว", "success");
+  if (confirmBtn) {
+    confirmBtn.disabled = true;
+    confirmBtn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>กำลังบันทึกบิลนี้...`;
+  }
+
+  try {
+    await saveSingleBillToFirestore(targetBill);
+
+    bootstrap.Modal.getInstance(modalElement)?.hide();
+    renderIntermediateBillsList(activeDocId);
+    showToast(`บันทึกการแก้ไขบิล #${currentActiveBillIndex + 1} ลงระบบเรียบร้อยแล้ว`, "success");
+  } catch (err) {
+    console.error("❌ confirmBillEdits Error:", err);
+    showSystemNotification("danger", "❌ บันทึกบิลไม่สำเร็จ", err.message);
+  } finally {
+    if (confirmBtn) {
+      confirmBtn.disabled = false;
+      confirmBtn.innerHTML = originalBtnHtml;
+    }
+  }
 }
 
 // ============================================================================
