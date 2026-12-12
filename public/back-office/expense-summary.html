@@ -49,7 +49,7 @@
   </nav>
 
   <!-- พื้นที่หลักหน้าสรุปรายจ่าย -->
-  <div id="expenseSummarySection" class="form-container container py-2 pb-5">
+  <div id="expenseSummarySection" class="form-container container-fluid px-lg-4 py-2 pb-5">
     <div class="d-flex justify-content-between align-items-center mb-3 no-print">
       <button type="button" class="btn btn-outline-secondary btn-sm" onclick="location.href='index.html'">
         <i class="bi bi-arrow-left"></i> กลับหน้าหลัก
@@ -59,7 +59,7 @@
     <div class="card shadow-sm border-0">
       <div class="card-header bg-dark text-white p-3">
         <h4 class="mb-0 fw-bold fs-5">
-          <i class="bi bi-file-earmark-bar-graph me-2 text-warning"></i>สรุปรายจ่ายแยกตามประเภทค่าใช้จ่าย
+          <i class="bi bi-file-earmark-bar-graph me-2 text-warning"></i>สรุปรายจ่ายแยกตามประเภท (ตั้งเบิก vs Cash Out)
         </h4>
       </div>
       
@@ -97,37 +97,78 @@
         </div>
 
         <!-- หัวข้อแสดงช่วงเวลาที่กำลังดู -->
-        <div id="summaryPeriodBanner" class="alert alert-info py-2 px-3 mb-3 d-none d-flex justify-content-between align-items-center">
+        <div id="summaryPeriodBanner" class="alert alert-info py-2 px-3 mb-3 d-none d-flex flex-wrap justify-content-between align-items-center gap-2">
           <span class="fw-bold" id="summaryPeriodText"></span>
-          <small class="text-muted"><i class="bi bi-hand-index-thumb"></i> คลิกที่แถวรายการเพื่อดูบิลย่อย</small>
+          <small class="text-muted"><i class="bi bi-hand-index-thumb"></i> คลิกที่แถวรายการของแต่ละฝั่งเพื่อดูบิลย่อย</small>
         </div>
 
-        <!-- ตารางสรุปรายจ่ายแยกตามประเภท (list) + หนี้สิน -->
-        <div class="table-responsive">
-          <table class="table table-hover align-middle border mb-0">
-            <thead class="table-dark">
-              <tr>
-                <th style="width: 70px;" class="text-center">ลำดับ</th>
-                <th>ประเภทค่าใช้จ่าย (List)</th>
-                <th class="text-center" style="width: 140px;">จำนวนบิล</th>
-                <th class="text-end" style="width: 200px;">ผลรวม (net_amount)</th>
-              </tr>
-            </thead>
-            <tbody id="expenseSummaryTableBody">
-              <tr>
-                <td colspan="4" class="text-center text-muted py-5">
-                  <i class="bi bi-funnel fs-3 d-block mb-2 text-secondary"></i>
-                  กรุณาเลือก <strong>เดือน</strong> และ <strong>พ.ศ.</strong> แล้วกดปุ่ม <strong>ค้นหา</strong>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+        <!-- แบ่งครึ่งตาราง: ซ้าย = ตั้งเบิก (expense), ขวา = Cash Out (cashout) -->
+        <div class="row g-3">
+          <!-- ฝั่งซ้าย: รายจ่ายตั้งเบิก -->
+          <div class="col-12 col-xl-6">
+            <div class="card border shadow-xs h-100">
+              <div class="card-header bg-primary text-white py-2 px-3 d-flex justify-content-between align-items-center">
+                <span class="fw-bold"><i class="bi bi-receipt me-1"></i> รายจ่ายตั้งเบิก (expense)</span>
+                <span class="badge bg-light text-primary" id="expenseSideCountBadge">0 บิล</span>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                  <thead class="table-light small">
+                    <tr>
+                      <th style="width: 55px;" class="text-center">#</th>
+                      <th>ประเภทค่าใช้จ่าย</th>
+                      <th class="text-center" style="width: 90px;">จำนวน</th>
+                      <th class="text-end" style="width: 150px;">ผลรวม (บาท)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="expenseSummaryTableBody">
+                    <tr>
+                      <td colspan="4" class="text-center text-muted py-5">
+                        <i class="bi bi-funnel fs-3 d-block mb-2 text-secondary"></i>
+                        กรุณาเลือก <strong>เดือน</strong> และ <strong>พ.ศ.</strong> แล้วกด <strong>ค้นหา</strong>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- ฝั่งขวา: รายจ่าย Cash Out -->
+          <div class="col-12 col-xl-6">
+            <div class="card border shadow-xs h-100">
+              <div class="card-header bg-danger text-white py-2 px-3 d-flex justify-content-between align-items-center">
+                <span class="fw-bold"><i class="bi bi-cash-coin me-1"></i> รายจ่าย Cash Out (cashout)</span>
+                <span class="badge bg-light text-danger" id="cashoutSideCountBadge">0 บิล</span>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                  <thead class="table-light small">
+                    <tr>
+                      <th style="width: 55px;" class="text-center">#</th>
+                      <th>ประเภทค่าใช้จ่าย</th>
+                      <th class="text-center" style="width: 90px;">จำนวน</th>
+                      <th class="text-end" style="width: 150px;">ผลรวม (บาท)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="cashoutSummaryTableBody">
+                    <tr>
+                      <td colspan="4" class="text-center text-muted py-5">
+                        <i class="bi bi-funnel fs-3 d-block mb-2 text-secondary"></i>
+                        กรุณาเลือก <strong>เดือน</strong> และ <strong>พ.ศ.</strong> แล้วกด <strong>ค้นหา</strong>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Modal แสดงรายการบิลย่อยเมื่อคลิกที่ประเภทค่าใช้จ่าย หรือ หนี้สิน -->
+  <!-- Modal แสดงรายการบิลย่อย -->
   <div class="modal fade" id="expenseSubItemsModal" tabindex="-1" aria-labelledby="expenseSubItemsModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable">
       <div class="modal-content border-0 shadow-lg">
@@ -138,7 +179,7 @@
           <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body bg-light">
-          <div class="d-flex justify-content-between align-items-center bg-white p-3 rounded border mb-3 shadow-xs">
+          <div class="d-flex flex-wrap justify-content-between align-items-center bg-white p-3 rounded border mb-3 shadow-xs gap-2">
             <div>
               <span class="text-muted small">ช่วงเวลาที่กรอง:</span>
               <strong id="modalPeriodSubTitle" class="ms-1 text-dark">-</strong>
@@ -154,14 +195,13 @@
             <table class="table table-sm table-bordered table-hover align-middle mb-0">
               <thead class="table-secondary small">
                 <tr>
-                  <th style="width: 110px;">วันที่เอกสาร</th>
-                  <th style="width: 120px;">เลขที่เอกสาร</th>
-                  <th style="width: 130px;">ร้านค้า</th>
-                  <th>คู่ค้า (Supplier)</th>
-                  <th style="width: 130px;">เลขที่บิล</th>
-                  <th class="text-center" style="width: 110px;">สถานะจ่าย</th>
-                  <th class="text-end" style="width: 130px;">ยอดสุทธิ (บาท)</th>
-                  <th class="text-center" style="width: 90px;">เอกสาร</th>
+                  <th style="width: 110px;">วันที่</th>
+                  <th style="width: 130px;">เลขที่/รหัสบิล</th>
+                  <th style="width: 120px;">ร้านค้า</th>
+                  <th>คู่ค้า / รายการ</th>
+                  <th class="text-center" style="width: 110px;">สถานะ</th>
+                  <th class="text-end" style="width: 130px;">ยอดรวม (บาท)</th>
+                  <th class="text-center" style="width: 100px;">เอกสาร</th>
                 </tr>
               </thead>
               <tbody id="modalSubItemsTableBody"></tbody>
@@ -176,6 +216,6 @@
   </div>
 
   <!-- JS เฉพาะหน้าสรุปรายจ่าย -->
-  <script type="module" src="js/expense-summary.js?v=20261206.1"></script>
+  <script type="module" src="js/expense-summary.js?v=12122026-v12"></script>
 </body>
 </html>

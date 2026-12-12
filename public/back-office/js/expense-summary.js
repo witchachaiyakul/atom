@@ -2,6 +2,7 @@
 import { db, insertAuditLog } from "../../js/firestore.js";
 import { 
   collection, 
+  doc,
   getDocs,
   query,
   where
@@ -9,23 +10,25 @@ import {
 
 window.currentUser = null;
 let isSearching = false;
-let currentGroupedMap = new Map(); // เก็บรายการย่อยแยกตาม list
-let currentUnpaidList = [];        // เก็บรายการหนี้สิน (paid !== "true")
+
+let currentExpenseGroupedMap = new Map();
+let currentExpenseUnpaidList = [];
+let currentCashoutGroupedMap = new Map();
+let currentCashoutDebtList = [];
 let currentFilterLabel = "";
 
+const CASH_OUT_STORES = [
+  "Atom",
+  "Atom_Beach",
+  "Good_Time",
+  "Paradise",
+  "Tiger_King_Bar_&_Bistro"
+];
+
 const THAI_MONTHS = {
-  "01": "มกราคม",
-  "02": "กุมภาพันธ์",
-  "03": "มีนาคม",
-  "04": "เมษายน",
-  "05": "พฤษภาคม",
-  "06": "มิถุนายน",
-  "07": "กรกฎาคม",
-  "08": "สิงหาคม",
-  "09": "กันยายน",
-  "10": "ตุลาคม",
-  "11": "พฤศจิกายน",
-  "12": "ธันวาคม"
+  "01": "มกราคม", "02": "กุมภาพันธ์", "03": "มีนาคม", "04": "เมษายน",
+  "05": "พฤษภาคม", "06": "มิถุนายน", "07": "กรกฎาคม", "08": "สิงหาคม",
+  "09": "กันยายน", "10": "ตุลาคม", "11": "พฤศจิกายน", "12": "ธันวาคม"
 };
 
 // ============================================================================
@@ -87,18 +90,14 @@ async function handleLogout() {
 function initMonthAndYearFilters() {
   const now = new Date();
   const currentMonth = String(now.getMonth() + 1).padStart(2, "0");
-  const currentYearAD = now.getFullYear();
-  const currentYearBE = currentYearAD + 543;
+  const currentYearBE = now.getFullYear() + 543;
 
   const monthSelect = document.getElementById("filterExpenseMonth");
-  if (monthSelect) {
-    monthSelect.value = currentMonth;
-  }
+  if (monthSelect) monthSelect.value = currentMonth;
 
   const yearSelect = document.getElementById("filterExpenseYearBE");
   if (yearSelect) {
     let optionsHtml = "";
-    // สร้างตัวเลือก พ.ศ. ย้อนหลัง 3 ปี ถึงล่วงหน้า 1 ปี
     for (let yBE = currentYearBE + 1; yBE >= currentYearBE - 3; yBE--) {
       const selected = yBE === currentYearBE ? "selected" : "";
       optionsHtml += `<option value="${yBE}" ${selected}>พ.ศ. ${yBE} (ค.ศ. ${yBE - 543})</option>`;
@@ -108,7 +107,7 @@ function initMonthAndYearFilters() {
 }
 
 // ============================================================================
-// 🔍 2. ค้นหาและจัดกลุ่มข้อมูลจากคอลเลกชัน expense ตามเดือนและ พ.ศ.
+// 🔍 2. ค้นหาข้อมูลทั้ง 2 ฝั่ง (expense และ cashout) พร้อมกัน
 // ============================================================================
 async function searchExpenseSummary() {
   if (isSearching) return;
@@ -120,14 +119,15 @@ async function searchExpenseSummary() {
     return Swal.fire("แจ้งเตือน", "กรุณาเลือกเดือนและปี พ.ศ.", "warning");
   }
 
-  // แปลง พ.ศ. เป็น ค.ศ. และสร้างช่วงวันที่ YYYY-MM-01 ถึง YYYY-MM-31
   const yearAD = yearBEVal - 543;
+  const daysInMonth = new Date(yearAD, parseInt(monthVal, 10), 0).getDate();
   const startDate = `${yearAD}-${monthVal}-01`;
-  const endDate = `${yearAD}-${monthVal}-31`;
+  const endDate = `${yearAD}-${monthVal}-${String(daysInMonth).padStart(2, "0")}`;
   currentFilterLabel = `เดือน ${THAI_MONTHS[monthVal]} พ.ศ. ${yearBEVal}`;
 
   const btn = document.getElementById("btnSearchExpenseSummary");
-  const tbody = document.getElementById("expenseSummaryTableBody");
+  const expTbody = document.getElementById("expenseSummaryTableBody");
+  const cashTbody = document.getElementById("cashoutSummaryTableBody");
   const banner = document.getElementById("summaryPeriodBanner");
   const originalBtnHtml = btn ? btn.innerHTML : "";
 
@@ -136,78 +136,55 @@ async function searchExpenseSummary() {
     btn.disabled = true;
     btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>กำลังค้นหา...`;
   }
-  if (tbody) {
-    tbody.innerHTML = `
-      <tr>
-        <td colspan="4" class="text-center text-muted py-5">
-          <div class="spinner-border text-primary spinner-border-sm me-2"></div>กำลังดึงข้อมูลรายจ่าย ${escapeHtml(currentFilterLabel)}...
-        </td>
-      </tr>`;
-  }
+
+  const loadingRow = `
+    <tr>
+      <td colspan="4" class="text-center text-muted py-5">
+        <div class="spinner-border text-primary spinner-border-sm me-2"></div>กำลังโหลดข้อมูล...
+      </td>
+    </tr>`;
+  if (expTbody) expTbody.innerHTML = loadingRow;
+  if (cashTbody) cashTbody.innerHTML = loadingRow;
 
   try {
-    const q = query(
-      collection(db, "expense"),
-      where("doc_date", ">=", startDate),
-      where("doc_date", "<=", endDate)
-    );
-    const snap = await getDocs(q);
+    const [expenseRecords, cashoutRecords] = await Promise.all([
+      fetchExpenseRecords(startDate, endDate),
+      fetchCashoutRecords(yearAD, monthVal, daysInMonth)
+    ]);
 
-    currentGroupedMap = new Map();
-    currentUnpaidList = [];
-
-    snap.forEach(docSnap => {
-      const f = docSnap.data() || {};
-      const netAmount = getNum(f.net_amount !== undefined ? f.net_amount : f.total_amount);
-      const categoryName = (f.list || "").toString().trim() || "ไม่ระบุประเภท";
-      const isPaid = String(f.paid || "").trim().toLowerCase() === "true";
-
-      const recordItem = {
-        id: docSnap.id,
-        doc_date: f.doc_date || "-",
-        doc_no: f.doc_no || "-",
-        invoice_no: f.invoice_no || "-",
-        shop: f.shop || "-",
-        supplier: f.supplier || "-",
-        list: categoryName,
-        net_amount: netAmount,
-        paid: isPaid,
-        pay_ch: f.pay_ch || "-",
-        pay_day: f.pay_day || "-",
-        url: f.url || "",
-        slip: f.slip || ""
-      };
-
-      // 1. จัดกลุ่มตามประเภทค่าใช้จ่าย (list)
-      if (!currentGroupedMap.has(categoryName)) {
-        currentGroupedMap.set(categoryName, {
-          category: categoryName,
-          totalNetAmount: 0,
-          items: []
-        });
-      }
-      const group = currentGroupedMap.get(categoryName);
-      group.totalNetAmount += netAmount;
-      group.items.push(recordItem);
-
-      // 2. แยกรายการหนี้สิน (paid ไม่ใช่ "true")
-      if (!isPaid) {
-        currentUnpaidList.push(recordItem);
-      }
-    });
+    buildGroupedData(expenseRecords, "paid", currentExpenseGroupedMap, currentExpenseUnpaidList);
+    buildGroupedData(cashoutRecords, "done", currentCashoutGroupedMap, currentCashoutDebtList);
 
     if (banner) {
       banner.classList.remove("d-none");
       document.getElementById("summaryPeriodText").textContent = `ผลการค้นหา: ${currentFilterLabel}`;
     }
 
-    renderSummaryTable();
+    renderSideTable({
+      tbodyId: "expenseSummaryTableBody",
+      badgeId: "expenseSideCountBadge",
+      groupedMap: currentExpenseGroupedMap,
+      debtList: currentExpenseUnpaidList,
+      sideKey: "expense",
+      debtLabel: "หนี้สิน (ยังไม่จ่าย / paid ≠ true)",
+      accentClass: "text-primary"
+    });
+
+    renderSideTable({
+      tbodyId: "cashoutSummaryTableBody",
+      badgeId: "cashoutSideCountBadge",
+      groupedMap: currentCashoutGroupedMap,
+      debtList: currentCashoutDebtList,
+      sideKey: "cashout",
+      debtLabel: "หนี้สิน (ยังไม่ยืนยัน / status ≠ done)",
+      accentClass: "text-danger"
+    });
   } catch (err) {
     console.error("❌ searchExpenseSummary Error:", err);
     Swal.fire("ข้อผิดพลาด", "ไม่สามารถดึงข้อมูลได้: " + err.message, "error");
-    if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="4" class="text-center text-danger py-4">เกิดข้อผิดพลาด: ${escapeHtml(err.message)}</td></tr>`;
-    }
+    const errRow = `<tr><td colspan="4" class="text-center text-danger py-4">เกิดข้อผิดพลาด: ${escapeHtml(err.message)}</td></tr>`;
+    if (expTbody) expTbody.innerHTML = errRow;
+    if (cashTbody) cashTbody.innerHTML = errRow;
   } finally {
     isSearching = false;
     if (btn) {
@@ -217,79 +194,202 @@ async function searchExpenseSummary() {
   }
 }
 
+async function fetchExpenseRecords(startDate, endDate) {
+  const q = query(
+    collection(db, "expense"),
+    where("doc_date", ">=", startDate),
+    where("doc_date", "<=", endDate)
+  );
+  const snap = await getDocs(q);
+
+  const records = [];
+  snap.forEach(docSnap => {
+    const f = docSnap.data() || {};
+    const amount = getNum(f.net_amount !== undefined ? f.net_amount : f.total_amount);
+    const category = (f.list || "").toString().trim() || "ไม่ระบุประเภท";
+    const isSettled = String(f.paid || "").trim().toLowerCase() === "true";
+
+    records.push({
+      id: docSnap.id,
+      date: f.doc_date || "-",
+      docCode: f.doc_no || f.invoice_no || docSnap.id,
+      shop: String(f.shop || "-").replace(/_/g, " "),
+      title: f.supplier || "-",
+      category,
+      amount,
+      isSettled,
+      statusText: isSettled ? "จ่ายแล้ว" : "ยังไม่จ่าย",
+      url: f.url || "",
+      slip: f.slip || ""
+    });
+  });
+
+  return records;
+}
+
+const UNCLASSIFIED_CATEGORY_LABEL = "ยังไม่ได้แยกประเภท category";
+
+function normalizeCashoutCategory(rawCat) {
+  const clean = (rawCat || "").toString().trim();
+  if (
+    !clean ||
+    clean === "ไม่มี" ||
+    clean === "ไม่ระบุประเภท" ||
+    clean.startsWith("⚠️")
+  ) {
+    return UNCLASSIFIED_CATEGORY_LABEL;
+  }
+  return clean;
+}
+
+async function fetchCashoutRecords(yearAD, monthVal, daysInMonth) {
+  const dateStrings = [];
+  for (let d = 1; d <= daysInMonth; d++) {
+    dateStrings.push(`${yearAD}-${monthVal}-${String(d).padStart(2, "0")}`);
+  }
+
+  const tasks = [];
+  for (const store of CASH_OUT_STORES) {
+    for (const dateStr of dateStrings) {
+      tasks.push(
+        (async () => {
+          const billsRef = collection(db, "cashout", store, "days", dateStr, "bills");
+          const snap = await getDocs(billsRef).catch(() => null);
+          if (!snap || snap.empty) return [];
+
+          const dayRows = [];
+          snap.forEach(bDoc => {
+            const f = bDoc.data() || {};
+            const firstItem = Array.isArray(f.items) && f.items[0] ? f.items[0] : {};
+            const itemsSum = Array.isArray(f.items)
+              ? f.items.reduce((s, it) => s + getNum(it.total ?? it.amount), 0)
+              : 0;
+
+            const amount = getNum(f.bill_total ?? f.total_amount) || itemsSum;
+            // อ่านเฉพาะฟิลด์ category ของบิลเท่านั้น ไม่ fallback ไปใช้ items[0].list
+            const category = normalizeCashoutCategory(f.category);
+            const isSettled = String(f.status || "").trim().toLowerCase() === "done";
+            const shopName = String(f.shop_bill || f.shop_folder || store).replace(/_/g, " ");
+
+            dayRows.push({
+              id: bDoc.id,
+              date: f.date_raw || f.date_bill || firstItem.date_bill || dateStr,
+              docCode: bDoc.id.slice(0, 10),
+              shop: shopName,
+              title: f.supplier || firstItem.supplier || "บิลเงินสด",
+              category,
+              amount,
+              isSettled,
+              statusText: isSettled ? "done" : (f.status || "pending"),
+              url: f.url || f.folder_url || "",
+              slip: ""
+            });
+          });
+          return dayRows;
+        })()
+      );
+    }
+  }
+
+  const nested = await Promise.all(tasks);
+  return nested.flat();
+}
+
+function buildGroupedData(records, _settledMode, groupedMap, debtList) {
+  groupedMap.clear();
+  debtList.length = 0;
+
+  records.forEach(rec => {
+    if (!groupedMap.has(rec.category)) {
+      groupedMap.set(rec.category, {
+        category: rec.category,
+        totalAmount: 0,
+        items: []
+      });
+    }
+    const group = groupedMap.get(rec.category);
+    group.totalAmount += rec.amount;
+    group.items.push(rec);
+
+    if (!rec.isSettled) {
+      debtList.push(rec);
+    }
+  });
+}
+
 // ============================================================================
-// 🎨 3. แสดงตารางสรุปประเภทค่าใช้จ่าย และบรรทัดท้าย "หนี้สิน"
+// 🎨 3. แสดงตารางแต่ละฝั่ง (วิธีเดียวกับฝั่งตั้งเบิก)
 // ============================================================================
-function renderSummaryTable() {
-  const tbody = document.getElementById("expenseSummaryTableBody");
+function renderSideTable({ tbodyId, badgeId, groupedMap, debtList, sideKey, debtLabel, accentClass }) {
+  const tbody = document.getElementById(tbodyId);
+  const badge = document.getElementById(badgeId);
   if (!tbody) return;
 
-  if (currentGroupedMap.size === 0) {
+  const sortedGroups = Array.from(groupedMap.values()).sort((a, b) => {
+    if (a.category === UNCLASSIFIED_CATEGORY_LABEL) return 1;
+    if (b.category === UNCLASSIFIED_CATEGORY_LABEL) return -1;
+    return b.totalAmount - a.totalAmount;
+  });
+
+  const totalBills = sortedGroups.reduce((sum, g) => sum + g.items.length, 0);
+  const uncatGroup = groupedMap.get(UNCLASSIFIED_CATEGORY_LABEL);
+  const unclassifiedCount = uncatGroup ? uncatGroup.items.length : 0;
+
+  if (badge) {
+    if (sideKey === "cashout" && unclassifiedCount > 0) {
+      badge.innerHTML = `${totalBills} บิล · ยังไม่แยกประเภท ${unclassifiedCount}`;
+    } else {
+      badge.textContent = `${totalBills} บิล`;
+    }
+  }
+
+  if (sortedGroups.length === 0) {
     tbody.innerHTML = `
       <tr>
         <td colspan="4" class="text-center text-muted py-5">
-          <i class="bi bi-inbox fs-2 d-block mb-2"></i>
-          ไม่พบรายการจ่ายใน${escapeHtml(currentFilterLabel)}
+          <i class="bi bi-inbox fs-3 d-block mb-2"></i>
+          ไม่พบรายการใน${escapeHtml(currentFilterLabel)}
         </td>
       </tr>`;
     return;
   }
 
-  // เรียงลำดับประเภทค่าใช้จ่ายตามยอดเงินจากมากไปน้อย
-  const sortedGroups = Array.from(currentGroupedMap.values()).sort(
-    (a, b) => b.totalNetAmount - a.totalNetAmount
-  );
-
-  let grandTotalAll = 0;
-  let grandBillCount = 0;
+  let grandTotal = 0;
   let html = "";
 
   sortedGroups.forEach((group, idx) => {
-    grandTotalAll += group.totalNetAmount;
-    grandBillCount += group.items.length;
+    grandTotal += group.totalAmount;
+    const isUnclassified = group.category === UNCLASSIFIED_CATEGORY_LABEL;
+    const rowClass = isUnclassified ? "table-warning" : "";
+    const iconHtml = isUnclassified
+      ? `<i class="bi bi-exclamation-triangle-fill text-warning me-1"></i>`
+      : "";
 
     html += `
-      <tr onclick="openCategoryDetailModal('${escapeAttr(group.category)}')" style="cursor: pointer;">
+      <tr class="${rowClass}" onclick="openSideCategoryModal('${sideKey}', '${escapeAttr(group.category)}')" style="cursor: pointer;">
         <td class="text-center text-muted fw-bold">${idx + 1}</td>
-        <td>
-          <span class="fw-bold text-dark">
-            <i class="bi bi-tag-fill text-primary me-2"></i>${escapeHtml(group.category)}
-          </span>
-        </td>
-        <td class="text-center">
-          <span class="badge bg-secondary-subtle text-dark border px-3">${group.items.length} บิล</span>
-        </td>
-        <td class="text-end fw-bold text-primary fs-6">
-          ${formatMoney(group.totalNetAmount)}
-        </td>
+        <td class="fw-semibold text-dark">${iconHtml}${escapeHtml(group.category)}</td>
+        <td class="text-center"><span class="badge bg-light text-dark border">${group.items.length}</span></td>
+        <td class="text-end fw-bold ${isUnclassified ? "text-dark" : accentClass}">${formatMoney(group.totalAmount)}</td>
       </tr>
     `;
   });
 
-  // แถวรวมยอดรายจ่ายทั้งหมด
   html += `
     <tr class="table-light fw-bold border-top border-2">
-      <td colspan="2" class="text-end text-dark">รวมรายจ่ายทั้งหมด (${escapeHtml(currentFilterLabel)}):</td>
-      <td class="text-center text-dark">${grandBillCount} บิล</td>
-      <td class="text-end text-dark fs-5">${formatMoney(grandTotalAll)}</td>
+      <td colspan="2" class="text-end">รวมทั้งหมด:</td>
+      <td class="text-center">${totalBills}</td>
+      <td class="text-end text-dark">${formatMoney(grandTotal)}</td>
     </tr>
   `;
 
-  // บรรทัดท้าย: หนี้สิน (รายการที่ paid ไม่ใช่ "true")
-  const totalUnpaidAmount = currentUnpaidList.reduce((sum, item) => sum + item.net_amount, 0);
-
+  const debtTotal = debtList.reduce((sum, item) => sum + item.amount, 0);
   html += `
-    <tr class="table-danger fw-bold border-top border-danger border-2" onclick="openUnpaidDetailModal()" style="cursor: pointer;">
+    <tr class="table-danger fw-bold border-top border-danger border-2" onclick="openSideDebtModal('${sideKey}')" style="cursor: pointer;">
       <td class="text-center text-danger"><i class="bi bi-exclamation-octagon-fill"></i></td>
-      <td class="text-danger">
-        หนี้สิน (รายการที่ยังไม่ชำระเงิน / paid ≠ true)
-      </td>
-      <td class="text-center">
-        <span class="badge bg-danger text-white px-3">${currentUnpaidList.length} บิล</span>
-      </td>
-      <td class="text-end text-danger fs-5">
-        ${formatMoney(totalUnpaidAmount)}
-      </td>
+      <td class="text-danger">${escapeHtml(debtLabel)}</td>
+      <td class="text-center"><span class="badge bg-danger text-white">${debtList.length}</span></td>
+      <td class="text-end text-danger">${formatMoney(debtTotal)}</td>
     </tr>
   `;
 
@@ -297,26 +397,23 @@ function renderSummaryTable() {
 }
 
 // ============================================================================
-// 🪟 4. เปิด Modal แสดงรายการย่อย (เมื่อกดที่ประเภทค่าใช้จ่าย หรือ กดที่หนี้สิน)
+// 🪟 4. เปิด Modal รายการย่อยของฝั่งที่เลือก
 // ============================================================================
-function openCategoryDetailModal(categoryName) {
-  const group = currentGroupedMap.get(categoryName);
+function openSideCategoryModal(sideKey, categoryName) {
+  const map = sideKey === "cashout" ? currentCashoutGroupedMap : currentExpenseGroupedMap;
+  const sideTitle = sideKey === "cashout" ? "Cash Out" : "ตั้งเบิก";
+  const group = map.get(categoryName);
   if (!group) return;
 
-  renderSubItemsModal(
-    `ประเภทค่าใช้จ่าย: ${group.category}`,
-    group.totalNetAmount,
-    group.items
-  );
+  renderSubItemsModal(`[${sideTitle}] ${group.category}`, group.totalAmount, group.items);
 }
 
-function openUnpaidDetailModal() {
-  const totalUnpaid = currentUnpaidList.reduce((sum, item) => sum + item.net_amount, 0);
-  renderSubItemsModal(
-    "หนี้สิน (รายการที่ยังไม่ชำระเงิน)",
-    totalUnpaid,
-    currentUnpaidList
-  );
+function openSideDebtModal(sideKey) {
+  const list = sideKey === "cashout" ? currentCashoutDebtList : currentExpenseUnpaidList;
+  const sideTitle = sideKey === "cashout" ? "Cash Out" : "ตั้งเบิก";
+  const total = list.reduce((sum, item) => sum + item.amount, 0);
+
+  renderSubItemsModal(`[${sideTitle}] หนี้สิน`, total, list);
 }
 
 function renderSubItemsModal(titleText, totalAmount, items) {
@@ -326,42 +423,38 @@ function renderSubItemsModal(titleText, totalAmount, items) {
 
   const tbody = document.getElementById("modalSubItemsTableBody");
   if (!items || items.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="8" class="text-center py-4 text-muted">ไม่พบรายการย่อย</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-muted">ไม่พบรายการย่อย</td></tr>`;
   } else {
-    // เรียงรายการย่อยตามวันที่เอกสาร
-    const sortedItems = [...items].sort((a, b) => a.doc_date.localeCompare(b.doc_date));
+    const sorted = [...items].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    tbody.innerHTML = sorted.map(item => {
+      const statusBadge = item.isSettled
+        ? `<span class="badge bg-success">${escapeHtml(item.statusText)}</span>`
+        : `<span class="badge bg-danger">${escapeHtml(item.statusText)}</span>`;
 
-    tbody.innerHTML = sortedItems.map(item => {
-      const statusBadge = item.paid
-        ? `<span class="badge bg-success"><i class="bi bi-check-circle"></i> จ่ายแล้ว</span>`
-        : `<span class="badge bg-danger"><i class="bi bi-clock"></i> ยังไม่จ่าย</span>`;
-
-      let docLinksHtml = "";
+      let links = "";
       if (item.url) {
-        docLinksHtml += `<a href="${escapeAttr(item.url)}" target="_blank" class="btn btn-xs btn-outline-primary py-0 px-2 me-1" title="ดูบิล"><i class="bi bi-receipt"></i></a>`;
+        links += `<a href="${escapeAttr(item.url)}" target="_blank" class="btn btn-xs btn-outline-primary py-0 px-2 me-1" title="ดูเอกสาร"><i class="bi bi-receipt"></i></a>`;
       }
       if (item.slip) {
-        docLinksHtml += `<a href="${escapeAttr(item.slip)}" target="_blank" class="btn btn-xs btn-outline-success py-0 px-2" title="ดูสลิปโอน"><i class="bi bi-cash-stack"></i></a>`;
+        links += `<a href="${escapeAttr(item.slip)}" target="_blank" class="btn btn-xs btn-outline-success py-0 px-2" title="ดูสลิป"><i class="bi bi-cash-stack"></i></a>`;
       }
-      if (!docLinksHtml) docLinksHtml = `<span class="text-muted small">-</span>`;
+      if (!links) links = `<span class="text-muted small">-</span>`;
 
       return `
         <tr>
-          <td class="text-nowrap">${escapeHtml(item.doc_date)}</td>
-          <td class="small fw-semibold">${escapeHtml(item.doc_no)}</td>
-          <td>${escapeHtml(String(item.shop).replace(/_/g, ' '))}</td>
-          <td class="fw-bold text-dark">${escapeHtml(item.supplier)}</td>
-          <td class="small text-muted">${escapeHtml(item.invoice_no)}</td>
+          <td class="text-nowrap">${escapeHtml(item.date)}</td>
+          <td class="small fw-semibold">${escapeHtml(item.docCode)}</td>
+          <td>${escapeHtml(item.shop)}</td>
+          <td class="fw-bold text-dark">${escapeHtml(item.title)}</td>
           <td class="text-center">${statusBadge}</td>
-          <td class="text-end fw-bold text-primary">${formatMoney(item.net_amount)}</td>
-          <td class="text-center text-nowrap">${docLinksHtml}</td>
+          <td class="text-end fw-bold text-primary">${formatMoney(item.amount)}</td>
+          <td class="text-center text-nowrap">${links}</td>
         </tr>
       `;
     }).join("");
   }
 
-  const modalEl = document.getElementById("expenseSubItemsModal");
-  bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  bootstrap.Modal.getOrCreateInstance(document.getElementById("expenseSubItemsModal")).show();
 }
 
 // ============================================================================
@@ -397,7 +490,6 @@ function escapeAttr(str) {
     .replace(/>/g, "&gt;");
 }
 
-// ผูกฟังก์ชันเข้า window
 window.searchExpenseSummary = searchExpenseSummary;
-window.openCategoryDetailModal = openCategoryDetailModal;
-window.openUnpaidDetailModal = openUnpaidDetailModal;
+window.openSideCategoryModal = openSideCategoryModal;
+window.openSideDebtModal = openSideDebtModal;
